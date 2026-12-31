@@ -14,6 +14,7 @@
 | `index.html`、`css/`、`js/app.js` | App 本體 |
 | `js/data-a.js` | Day 1 札幌、Day 2 小樽的導覽稿 |
 | `js/data-b.js` | Day 3 札幌、Day 4–5 滑雪、札幌口袋名單 |
+| `js/data-i.js` | 首頁每天行程下方的「地區故事」（`AREA`） |
 | `js/data-h.js` | 每日行程八卦的加長稿：深入說明、導遊帶看、導遊提醒 |
 | `js/data-g.js` | 首頁的每日行程八卦（`TRIP`）與新增店家 |
 | `js/data-c.js` | Day 6–7、每日摘要、搜尋題庫 |

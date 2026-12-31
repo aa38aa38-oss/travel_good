@@ -6,7 +6,7 @@
   var byId = {}; SPOTS.forEach(function (s) { byId[s.id] = s; });
 
   var DAY_COLOR = ['#9E9E9E', '#E53935', '#1E88E5', '#43A047', '#8E24AA', '#8E24AA', '#FB8C00', '#00897B', '#111111', '#6D4C41', '#37474F'];
-  var AREAS = window.AREAS || [], TRIP = window.TRIP || [];
+  var AREAS = window.AREAS || [], TRIP = window.TRIP || [], AREA = window.AREA || {};
   var ORDER = {}; DAYS.forEach(function (d) { ORDER[d.d] = d.order || []; });
   var CAT = { sight: '📸', food: '🍜', shop: '🛍', stay: '🏨', move: '🚉', city: '📰' };
   var TRIP_START = new Date(2027, 0, 10);
@@ -27,6 +27,7 @@
     return 2 * R * Math.asin(Math.sqrt(x));
   }
   function fmtDist(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' 公尺' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' 公里'; }
+  function nearby(ll) { return !!myPos && dist(myPos, ll) < 500000; }   // 超過 500 公里（例如還在台灣）就不顯示距離
   function navUrl(s) { return s.u || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(s.q || s.jp || s.n); }
   function todayDay() {
     var n = new Date(), d = Math.floor((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - TRIP_START) / 86400000) + 1;
@@ -218,7 +219,7 @@
     var m = s.h.match(/^【(.+?)】(.*)$/), tag = m ? m[1] : '爆料', head = m ? m[2] : s.h;
     var h = '<div class="badges"><span class="badge" style="background:' + DAY_COLOR[s.d] + ';color:#fff">' + dayLabel(s) + '</span>' +
       (s.t ? '<span class="badge">' + esc(s.t) + '</span>' : '') +
-      (myPos && !s.nomap && s.c !== 'city' ? '<span class="badge">距離 ' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</div>' +
+      (nearby(s.ll) && !s.nomap && s.c !== 'city' ? '<span class="badge">距離 ' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</div>' +
       '<h2 class="headline" data-say="' + esc(tag + '。' + head) + '"><mark>' + esc(tag) + '</mark>' + esc(head) + '</h2>' +
       '<div class="names">' + CAT[s.c] + ' ' + esc(s.n) + (s.jp ? '・' + esc(s.jp) : '') + '</div>' +
       (s.w ? '<div class="warn seg-say" data-say="' + esc('注意。' + s.w) + '">⚠️ ' + esc(s.w) + '</div>' : '') +
@@ -253,9 +254,11 @@
   function itemHtml(s) {
     return '<button class="item' + (heard[s.id] ? ' heard' : '') + '" data-open="' + s.id + '"><span class="em">' + CAT[s.c] + '</span>' +
       '<span class="tx"><b>' + esc(s.n) + '</b><small>' + esc(s.t || '') + '</small></span>' +
-      (myPos ? '<span class="dist">' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</button>';
+      (nearby(s.ll) ? '<span class="dist">' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</button>';
   }
   var planDay = todayDay() || 1, openStop = null;       // 首頁：每日行程表，每一站一則八卦
+  function areaKey(d, i) { return 'ar_' + d + '_' + i; }
+  function storyByKey(k) { var a = k.split('_'), d = Number(a[1]), i = Number(a[2]); return a[0] === 'ar' ? AREA[d].s[i] : TRIP.filter(function (x) { return x.d === d; })[0].stops[i]; }
   function stopKey(d, i) { return 'st_' + d + '_' + i; }
   function renderPlanDays() {
     var t = todayDay(), h = '';
@@ -268,18 +271,20 @@
   }
   function stopParts(st) {          // [小標, 朗讀前導, 內容, 樣式]
     var a = st.p.map(function (p) { return ['', '', p, '']; });
+    if (st.m) a.push(['🧠 記住這句', '記住這一句。', st.m, ' memo']);
     if (st.more) a.push(['🎙 深入說明', '接下來，導遊深入說明。', st.more, '']);
     if (st.look) a.push(['👀 導遊帶看', '現在請跟著導遊看現場。', st.look, ' look']);
     if (st.tip) a.push(['💡 導遊提醒', '最後，導遊提醒。', st.tip, ' tip']);
     return a;
   }
-  function stopHtml(st, d, i) {
-    var k = stopKey(d, i), s = st.go && byId[st.go], open = openStop === k;
+  function stopHtml(st, d, i, k) {
+    k = k || stopKey(d, i);
+    var s = st.go && byId[st.go], open = openStop === k;
     var h = '<div class="stop' + (open ? ' open' : '') + (heard[k] ? ' heard' : '') + '" id="' + k + '"><button class="stop-h" data-stop="' + k + '" aria-expanded="' + open + '">' +
-      '<span class="stop-t">' + esc(st.t) + '</span><span class="stop-x"><b>' + (s ? CAT[s.c] + ' ' : '🚃 ') + esc(st.n) + '</b>' + (st.r ? '<i class="route">' + esc(st.r) + '</i>' : '') +
+      (st.c ? '<span class="stop-t cat">' + esc(st.c) + '</span><span class="stop-x">' : '<span class="stop-t">' + esc(st.t) + '</span><span class="stop-x"><b>' + (s ? CAT[s.c] + ' ' : '🚃 ') + esc(st.n) + '</b>') + (st.r ? '<i class="route">' + esc(st.r) + '</i>' : '') +
       '<em>' + esc(st.h) + '</em></span><span class="caret">▾</span></button>';
     if (open) {
-      h += '<div class="stop-b"><span class="lv' + (st.lv === '史實' ? '' : ' q') + '">' + esc(st.lv) + '</span><button class="primary play" data-stplay="' + k + '">▶ 聽導遊說</button>' +
+      h += '<div class="stop-b"><span class="lv' + (st.lv === '史實' ? '' : ' q') + '">' + esc(st.lv) + '</span><button class="primary play" data-stplay="' + k + '">' + (st.c ? '▶ 聽故事' : '▶ 聽導遊說') + '</button>' +
         stopParts(st).map(function (x) { return '<div class="seg' + x[3] + '">' + (x[0] ? '<b class="part">' + x[0] + '</b>' : '') + '<p>' + esc(x[2]) + '</p></div>'; }).join('') +
         '<div class="acts"><button data-ststop="1">■ 停止</button>' +
         (s && s.c !== 'city' ? '<button data-open="' + s.id + '">👀 現場看什麼</button><a class="g go" href="' + esc(navUrl(s)) + '" target="_blank" rel="noopener">🧭 導航</a>' : s ? '<button data-open="' + s.id + '">📰 相關專題</button>' : '') + '</div></div>';
@@ -298,6 +303,9 @@
       tr.stops.forEach(function (st, i) { used[st.go] = 1; h += stopHtml(st, d.d, i); });
       var rest = d.order.filter(function (id) { return !used[id]; }).map(function (id) { return byId[id]; });
       if (rest.length) h += '<div class="day-sub" style="margin-top:18px">這天也會經過</div>' + rest.map(itemHtml).join('');
+      var ar = AREA[d.d];
+      if (ar) h += '<div class="area-h"><h3>🗞 ' + esc(ar.t) + '・地區故事</h3><p>政治、治安、錢、美食、名人……換個角度認識今天走過的地方。挑一則在車上聽。</p></div>' +
+        ar.s.map(function (a, i) { return stopHtml(a, d.d, i, areaKey(d.d, i)); }).join('');
       if (d.d < 7) h += '<button class="nextday" data-pd="' + (d.d + 1) + '">下一天：' + esc(DAYS[d.d].title) + ' →</button>';
     }
     var sc = $('planList'), top = sc.scrollTop; sc.innerHTML = h; sc.scrollTop = top;
@@ -317,7 +325,7 @@
   }
   function setPlanDay(v) { stopSpeak(); planDay = v === 'more' ? v : Number(v); openStop = null; renderPlan(); $('planList').scrollTop = 0; }
   function playStop(k) {
-    var a = k.split('_'), st = TRIP.filter(function (x) { return x.d === Number(a[1]); })[0].stops[Number(a[2])], el = $(k), segs = el.querySelectorAll('.seg');
+    var st = storyByKey(k), el = $(k), segs = el.querySelectorAll('.seg');
     var items = [{ text: (st.lv === '史實' ? '' : '這一則，' + st.lv + '。') + st.h, el: null }];
     stopParts(st).forEach(function (x, i) { items.push({ text: x[1] + x[2], el: segs[i] }); });
     speakQueue(items, function () { heard[k] = 1; store.set('heard', heard); el.classList.add('heard'); });
@@ -370,6 +378,9 @@
   TRIP.forEach(function (t) { t.stops.forEach(function (st, i) {
     INDEX.push({ type: 'story', st: st, d: t.d, i: i, strong: norm(st.n), mid: norm(st.h), weak: norm(st.p.concat(st.more || '', st.look || '', st.tip || '').join(' ')) });
   }); });
+  Object.keys(AREA).forEach(function (d) { AREA[d].s.forEach(function (st, i) {
+    INDEX.push({ type: 'story', st: st, d: Number(d), i: i, key: areaKey(d, i), strong: norm(AREA[d].t + ' ' + st.c), mid: norm(st.h), weak: norm(st.p.join(' ') + ' ' + st.m) });
+  }); });
   function search(q) {
     var tk = tokens(q); if (!tk.length) return [];
     var res = [];
@@ -393,7 +404,7 @@
     } else res.forEach(function (r, i) {
       var d = r.d, title, body, say, acts = '<button data-say-i="' + i + '">🔊 唸給我聽</button>';
       if (d.type === 'faq') { title = d.f.q; body = d.f.a; if (d.f.go && byId[d.f.go]) acts += '<button data-open="' + d.f.go + '">📍 ' + esc(byId[d.f.go].n) + '</button>'; }
-      else if (d.type === 'story') { title = d.st.h; body = (d.st.lv === '史實' ? '' : '（' + d.st.lv + '）') + d.st.p.slice(0, 2).join(' '); acts += '<button data-story="' + stopKey(d.d, d.i) + '">📅 Day ' + d.d + '・' + esc(d.st.n) + '</button>'; }
+      else if (d.type === 'story') { title = d.st.h; body = (d.st.lv === '史實' ? '' : '（' + d.st.lv + '）') + d.st.p.slice(0, 2).join(' '); acts += '<button data-story="' + (d.key || stopKey(d.d, d.i)) + '">📅 Day ' + d.d + '・' + esc(d.st.n || d.st.c) + '</button>'; }
       else { title = d.s.n + '（' + dayLabel(d.s) + '）'; body = d.s.h + ' ' + d.s.s.slice(0, 2).map(function (g) { return g[1]; }).join(' ') + (d.s.i ? ' 營業資訊：' + d.s.i + '。' : '') + (d.s.w ? ' 注意：' + d.s.w : ''); acts += '<button data-open="' + d.s.id + '">📰 看完整爆料</button>'; if (d.s.c !== 'city') acts += '<a class="g" href="' + esc(gUrl(d.s.jp || d.s.n)) + '" target="_blank" rel="noopener">🔎 Google</a>'; }
       say = title + '。' + body;
       h += '<div class="ans"><span class="tag">' + (i === 0 ? '頭條線報' : '相關線報') + '</span><h3>' + esc(title) + '</h3><p class="seg" data-ans="' + esc(say) + '">' + esc(body) + '</p><div class="acts">' + acts + '</div></div>';
@@ -455,7 +466,7 @@
     if (local.length) {
       h += '<div class="mr-h">本 App 景點</div>' + local.map(function (s) {
         return '<button class="mr" data-mlocal="' + s.id + '"><span class="em">' + CAT[s.c] + '</span><span class="tx"><b>' + esc(s.n) + '</b><small>' + esc(dayLabel(s) + (s.jp ? '・' + s.jp : '')) + '</small></span>' +
-          (myPos ? '<span class="dist">' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</button>';
+          (nearby(s.ll) ? '<span class="dist">' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</button>';
       }).join('');
     }
     if (state === 'idle') h += '<div class="mr-note">按 🔍 查整張地圖的地點（需網路）</div>';
@@ -465,7 +476,7 @@
       if (remote.length) {
         h += '<div class="mr-h">地圖上的地點</div>' + remote.map(function (r, i) {
           return '<button class="mr" data-mremote="' + i + '"><span class="em">📍</span><span class="tx"><b>' + esc(r.name) + '</b><small>' + esc(r.addr) + '</small></span>' +
-            (myPos ? '<span class="dist">' + fmtDist(dist(myPos, r.ll)) + '</span>' : '') + '</button>';
+            (nearby(r.ll) ? '<span class="dist">' + fmtDist(dist(myPos, r.ll)) + '</span>' : '') + '</button>';
         }).join('');
       } else h += '<div class="mr-note">地圖上找不到「' + esc(q) + '」，換個寫法（日文、英文）試試，或用 Google Maps。</div>';
     }
@@ -505,7 +516,7 @@
     follow = false; $('btnLocate').classList.remove('on');
     if (foundMarker) map.removeLayer(foundMarker);
     foundMarker = L.marker(r.ll, { zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 30], html: '<div class="pin found"><i>🔍</i></div>' }) }).addTo(map);
-    foundMarker.bindPopup('<div class="fpop"><b>' + esc(r.name) + '</b><small>' + esc(r.addr) + (myPos ? '<br>距離 ' + fmtDist(dist(myPos, r.ll)) : '') + '</small>' +
+    foundMarker.bindPopup('<div class="fpop"><b>' + esc(r.name) + '</b><small>' + esc(r.addr) + (nearby(r.ll) ? '<br>距離 ' + fmtDist(dist(myPos, r.ll)) : '') + '</small>' +
       '<a class="go" href="' + esc(gmapsUrl(r.ll[0].toFixed(6) + ',' + r.ll[1].toFixed(6))) + '" target="_blank" rel="noopener">🧭 Google Maps 導航</a>' +
       '<a href="' + esc(gUrl(r.name)) + '" target="_blank" rel="noopener">🔎 Google 搜尋</a></div>', { maxWidth: 240, autoPanPaddingTopLeft: L.point(10, 130), autoPanPaddingBottomRight: L.point(10, 70) });
     map.setView(r.ll, Math.max(map.getZoom(), 16));
