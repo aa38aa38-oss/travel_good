@@ -298,7 +298,6 @@
     else {
       var d = DAYS.filter(function (x) { return x.d === planDay; })[0], tr = TRIP.filter(function (x) { return x.d === planDay; })[0], used = {};
       h += '<div class="day-top" style="border-color:' + DAY_COLOR[d.d] + '"><small>Day ' + d.d + '・' + esc(d.date) + '</small><h2>' + esc(d.title) + '</h2><p class="big">' + esc(tr.h) + '</p><p class="sub">' + esc(d.sub) + '</p></div>' +
-        (d.warn ? '<div class="warn">⚠️ ' + esc(d.warn) + '</div>' : '') +
         '<details class="movebox"><summary>🚃 這天怎麼移動</summary><ul class="moves">' + d.move.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul></details>';
       tr.stops.forEach(function (st, i) { used[st.go] = 1; h += stopHtml(st, d.d, i); });
       var rest = d.order.filter(function (id) { return !used[id]; }).map(function (id) { return byId[id]; });
@@ -412,7 +411,7 @@
     box.innerHTML = h;
   }
   function renderAskChips() {
-    var hot = ['登別怎麼去', '哪些要訂位', '哪天休館', '螃蟹哪裡吃', '湯咖哩', '夜景比較', '滑雪集合', '伴手禮', '霜淇淋路線', '有多冷', '緊急電話', '黃金神威', '地址怎麼看', '便利商店', '溫泉泉質', '愛努', '大谷翔平', '小樽為什麼沒落', '定山溪怎麼去', '一月有什麼祭典'];
+    var hot = ['登別怎麼去', '哪天休館', '螃蟹哪裡吃', '湯咖哩', '夜景比較', '伴手禮', '霜淇淋路線', '有多冷', '緊急電話', '黃金神威', '地址怎麼看', '便利商店', '溫泉泉質', '愛努', '大谷翔平', '小樽為什麼沒落', '定山溪怎麼去', '一月有什麼祭典'];
     $('askChips').innerHTML = hot.map(function (t) { return '<button class="chip" data-q="' + t + '">' + t + '</button>'; }).join('');
   }
 
