@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>北海道最強導遊</title>
-<meta name="description" content="走到哪爆料到哪：2027/1/10–1/16 北海道行程的定位語音導覽">
+<title>北海道旅遊-聽J人的</title>
+<meta name="description" content="照著行程表，一站一個八卦：北海道 1/10–1/16 語音導覽">
 <meta name="theme-color" content="#D7121F">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="最強導遊">
+<meta name="apple-mobile-web-app-title" content="聽J人的">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -19,14 +19,14 @@
 <header class="top">
   <div class="brand">
     <span class="live">獨家</span>
-    <h1>北海道最強導遊</h1>
+    <h1>北海道旅遊-聽J人的</h1>
   </div>
   <button id="btnSettings" class="iconbtn" aria-label="設定">⚙</button>
 </header>
 
 <main>
   <!-- 地圖 -->
-  <section id="tab-map" class="tab active">
+  <section id="tab-map" class="tab">
     <div id="map"></div>
     <form id="mapSearch" class="msearch" autocomplete="off">
       <input id="mapQ" type="search" placeholder="搜尋地點：中文 / English / 日本語" enterkeyhint="search" aria-label="搜尋地點">
@@ -44,7 +44,8 @@
   </section>
 
   <!-- 行程 -->
-  <section id="tab-plan" class="tab">
+  <section id="tab-plan" class="tab active">
+    <div class="chips daybar" id="planDays"></div>
     <div class="scroll" id="planList"></div>
   </section>
 
@@ -73,8 +74,8 @@
 </main>
 
 <nav class="tabs">
-  <button data-tab="map" class="on"><span>🗺</span>地圖</button>
-  <button data-tab="plan"><span>📅</span>行程</button>
+  <button data-tab="plan" class="on"><span>📅</span>行程八卦</button>
+  <button data-tab="map"><span>🗺</span>地圖</button>
   <button data-tab="topic"><span>📰</span>專題</button>
   <button data-tab="ask"><span>🎤</span>爆料台</button>
   <button data-tab="todo"><span>✅</span>待辦</button>
@@ -129,9 +130,10 @@
 <div id="intro" class="modal">
   <div class="modal-box intro">
     <div class="live big">獨家</div>
-    <h2>北海道最強導遊</h2>
-    <p class="sub">2027/1/10–1/16・走到哪，爆料到哪</p>
+    <h2>北海道旅遊<br>聽J人的</h2>
+    <p class="sub">1/10–1/16・行程照表走，八卦跟著爆</p>
     <ul>
+      <li>📅 每天的行程表，一站一個八卦故事</li>
       <li>📍 走進景點範圍，自動跳出爆料通知</li>
       <li>🔊 按「播放」聽語音，邊聽邊找現場重點</li>
       <li>📰 專題：每座城市的歷史、經濟、人文內幕</li>
@@ -150,6 +152,7 @@
 <script src="js/data-d.js"></script>
 <script src="js/data-e.js"></script>
 <script src="js/data-f.js"></script>
+<script src="js/data-g.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

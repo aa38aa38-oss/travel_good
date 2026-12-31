@@ -1,4 +1,4 @@
-/* 北海道最強導遊 — 主程式（無任何付費 API） */
+/* 北海道旅遊-聽J人的 — 主程式（無任何付費 API） */
 (function () {
   'use strict';
   var SPOTS = window.SPOTS || [], DAYS = window.DAYS || [], FAQ = window.FAQ || [], TODOS = window.TODOS || [];
@@ -6,7 +6,8 @@
   var byId = {}; SPOTS.forEach(function (s) { byId[s.id] = s; });
 
   var DAY_COLOR = ['#9E9E9E', '#E53935', '#1E88E5', '#43A047', '#8E24AA', '#8E24AA', '#FB8C00', '#00897B', '#111111', '#6D4C41', '#37474F'];
-  var AREAS = window.AREAS || [];
+  var AREAS = window.AREAS || [], TRIP = window.TRIP || [];
+  var ORDER = {}; DAYS.forEach(function (d) { ORDER[d.d] = d.order || []; });
   var CAT = { sight: '📸', food: '🍜', shop: '🛍', stay: '🏨', move: '🚉', city: '📰' };
   var TRIP_START = new Date(2027, 0, 10);
 
@@ -18,7 +19,7 @@
   var prefs = store.get('prefs', { alert: true, sound: true, wake: true, sim: false, rate: 1 });
   var notified = store.get('notified', {});   // 已跳過通知
   var heard = store.get('heard', {});         // 已聽過
-  var todoDone = store.get('todo', {});
+  var todoDone = store.get('todo2', {});
 
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function dist(a, b) {
@@ -32,8 +33,7 @@
     var n = new Date(), d = Math.floor((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - TRIP_START) / 86400000) + 1;
     return d >= 1 && d <= 7 ? d : 0;
   }
-  var ALSO = { 5: { teine: 1, highland: 1, skimeet: 1 }, 6: { jigoku: 1 }, 1: { sato: 1 } };   // 跨日重複出現的點
-  function inDay(s, d) { return s.d === d || !!(ALSO[d] && ALSO[d][s.id]) || !!(s.dd && s.dd.indexOf(d) >= 0); }
+  function inDay(s, d) { return (ORDER[d] || []).indexOf(s.id) >= 0 || !!(s.dd && s.dd.indexOf(d) >= 0); }
   function dayLabel(s) { return s.c === 'city' ? '專題・' + s.area : s.d === 9 ? '加碼・' + s.area : s.d === 10 ? '各地・' + s.area : s.d ? 'Day ' + s.d : '口袋名單'; }
   function gUrl(q) { return 'https://www.google.com/search?q=' + encodeURIComponent(q); }
 
@@ -112,7 +112,7 @@
     var n0 = near.filter(function (x) { return x.s.c !== 'city'; })[0];
     if (n0 && n0.m < 3000) { nb.hidden = false; nb.textContent = '最近：' + n0.s.n + '・' + fmtDist(n0.m); nb.dataset.id = n0.s.id; }
     else nb.hidden = true;
-    if ($('tab-plan').classList.contains('active')) renderPlan();
+    if ($('tab-plan').classList.contains('active') && !openStop && !tts.playing) renderPlan();
 
     if (!prefs.alert || acc > 200) return;
     var hits = near.filter(function (x) { return x.s.r > 0 && x.m <= x.s.r && !notified[x.s.id]; });
@@ -238,7 +238,7 @@
       '<a class="g" href="' + esc(gUrl((s.jp || s.n).replace(/[（(].*$/, ''))) + '" target="_blank" rel="noopener">🔎 Google 搜尋</a></div>';
     $('sheetBody').innerHTML = h; $('sheetBody').scrollTop = 0;
     $('sheet').hidden = false;
-    if ($('showOnMap')) $('showOnMap').onclick = function () { closeSheet(); switchTab('map'); follow = false; $('btnLocate').classList.remove('on');
+    if ($('showOnMap')) $('showOnMap').onclick = function () { closeSheet(); mapShown = true; switchTab('map'); map.invalidateSize(); follow = false; $('btnLocate').classList.remove('on');
       if (!map.hasLayer(markers[id])) applyFilter('all'); map.setView(s.ll, 17); };
     if (autoplay) playSheet();
   }
@@ -256,17 +256,48 @@
       '<span class="tx"><b>' + esc(s.n) + '</b><small>' + esc(s.t || '') + '</small></span>' +
       (myPos ? '<span class="dist">' + fmtDist(dist(myPos, s.ll)) + '</span>' : '') + '</button>';
   }
-  function renderPlan() {
+  var planDay = todayDay() || 1, openStop = null;       // 首頁：每日行程表，每一站一則八卦
+  function stopKey(d, i) { return 'st_' + d + '_' + i; }
+  function renderPlanDays() {
     var t = todayDay(), h = '';
     DAYS.forEach(function (d) {
-      h += '<div class="day" id="day' + d.d + '"><div class="day-h" style="background:' + DAY_COLOR[d.d] + '"><b>Day ' + d.d + (d.d === t ? '・今天' : '') + '</b><small>' + esc(d.date) + '</small><b>' + esc(d.title) + '</b></div><div class="day-b">' +
-        '<div class="day-sub">' + esc(d.sub) + '</div>' +
-        (d.warn ? '<div class="warn">⚠️ ' + esc(d.warn) + '</div>' : '') +
-        '<ul class="moves">' + d.move.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>' +
-        (d.stay ? '<div class="stay">🏨 住宿：' + esc(d.stay) + '</div>' : '') +
-        SPOTS.filter(function (s) { return inDay(s, d.d); }).map(itemHtml).join('') + '</div></div>';
+      h += '<button class="chip' + (planDay === d.d ? ' on' : '') + '" data-pd="' + d.d + '">' + (d.d === t ? '今天・' : '') + esc(d.date.replace(/（(.).*$/, '（$1）')) + '</button>';
     });
-    h += '<div class="day"><div class="day-h" style="background:' + DAY_COLOR[0] + '"><b>口袋名單</b><small>沒排進行程，路過一樣爆料</small></div><div class="day-b">' +
+    h += '<button class="chip' + (planDay === 'more' ? ' on' : '') + '" data-pd="more">更多景點</button>';
+    $('planDays').innerHTML = h;
+    var on = $('planDays').querySelector('.on'); if (on) $('planDays').scrollLeft = on.offsetLeft - 60;
+  }
+  function stopHtml(st, d, i) {
+    var k = stopKey(d, i), s = st.go && byId[st.go], open = openStop === k;
+    var h = '<div class="stop' + (open ? ' open' : '') + (heard[k] ? ' heard' : '') + '" id="' + k + '"><button class="stop-h" data-stop="' + k + '" aria-expanded="' + open + '">' +
+      '<span class="stop-t">' + esc(st.t) + '</span><span class="stop-x"><b>' + (s ? CAT[s.c] + ' ' : '🚃 ') + esc(st.n) + '</b>' + (st.r ? '<i class="route">' + esc(st.r) + '</i>' : '') +
+      '<em>' + esc(st.h) + '</em></span><span class="caret">▾</span></button>';
+    if (open) {
+      h += '<div class="stop-b"><span class="lv' + (st.lv === '史實' ? '' : ' q') + '">' + esc(st.lv) + '</span>' +
+        st.p.map(function (p) { return '<p class="seg">' + esc(p) + '</p>'; }).join('') +
+        '<div class="acts"><button class="primary" data-stplay="' + k + '">▶ 播放八卦</button><button data-ststop="1">■ 停止</button>' +
+        (s && s.c !== 'city' ? '<button data-open="' + s.id + '">👀 現場看什麼</button><a class="g go" href="' + esc(navUrl(s)) + '" target="_blank" rel="noopener">🧭 導航</a>' : s ? '<button data-open="' + s.id + '">📰 相關專題</button>' : '') + '</div></div>';
+    }
+    return h + '</div>';
+  }
+  function renderPlan() {
+    renderPlanDays();
+    var h = '';
+    if (planDay === 'more') h = morePlaces();
+    else {
+      var d = DAYS.filter(function (x) { return x.d === planDay; })[0], tr = TRIP.filter(function (x) { return x.d === planDay; })[0], used = {};
+      h += '<div class="day-top" style="border-color:' + DAY_COLOR[d.d] + '"><small>Day ' + d.d + '・' + esc(d.date) + '</small><h2>' + esc(d.title) + '</h2><p class="big">' + esc(tr.h) + '</p><p class="sub">' + esc(d.sub) + '</p></div>' +
+        (d.warn ? '<div class="warn">⚠️ ' + esc(d.warn) + '</div>' : '') +
+        '<details class="movebox"><summary>🚃 這天怎麼移動</summary><ul class="moves">' + d.move.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul></details>';
+      tr.stops.forEach(function (st, i) { used[st.go] = 1; h += stopHtml(st, d.d, i); });
+      var rest = d.order.filter(function (id) { return !used[id]; }).map(function (id) { return byId[id]; });
+      if (rest.length) h += '<div class="day-sub" style="margin-top:18px">這天也會經過</div>' + rest.map(itemHtml).join('');
+      if (d.d < 7) h += '<button class="nextday" data-pd="' + (d.d + 1) + '">下一天：' + esc(DAYS[d.d].title) + ' →</button>';
+    }
+    var sc = $('planList'), top = sc.scrollTop; sc.innerHTML = h; sc.scrollTop = top;
+  }
+  function morePlaces() {
+    var h = '<div class="day"><div class="day-h" style="background:' + DAY_COLOR[0] + '"><b>口袋名單</b><small>沒排進行程，路過一樣爆料</small></div><div class="day-b">' +
       SPOTS.filter(function (s) { return s.d === 0; }).map(itemHtml).join('') + '</div></div>';
     [[9, '加碼景點', '行程之外，同城市與定山溪的經典去處'], [10, '北海道各地', '有空多留幾天再去：道央、道北、函館、道東']].forEach(function (g) {
       h += '<div class="day"><div class="day-h" style="background:' + DAY_COLOR[g[0]] + '"><b>' + g[1] + '</b><small>' + g[2] + '</small></div><div class="day-b">';
@@ -276,7 +307,26 @@
       });
       h += '</div></div>';
     });
-    var sc = $('planList'), top = sc.scrollTop; sc.innerHTML = h; sc.scrollTop = top;
+    return h;
+  }
+  function setPlanDay(v) { stopSpeak(); planDay = v === 'more' ? v : Number(v); openStop = null; renderPlan(); $('planList').scrollTop = 0; }
+  function playStop(k) {
+    var a = k.split('_'), st = TRIP.filter(function (x) { return x.d === Number(a[1]); })[0].stops[Number(a[2])], el = $(k), segs = el.querySelectorAll('.seg');
+    var items = [{ text: (st.lv === '史實' ? '' : '這一則，' + st.lv + '。') + st.h, el: null }];
+    st.p.forEach(function (p, i) { items.push({ text: p, el: segs[i] }); });
+    speakQueue(items, function () { heard[k] = 1; store.set('heard', heard); el.classList.add('heard'); });
+  }
+  function bindPlan() {
+    document.body.addEventListener('click', function (e) {
+      var d = e.target.closest('[data-pd]'); if (d) { setPlanDay(d.dataset.pd); return; }
+      var h = e.target.closest('[data-stop]');
+      if (h) { stopSpeak(); openStop = openStop === h.dataset.stop ? null : h.dataset.stop; renderPlan();
+        if (openStop) { var el = $(openStop), sc = $('planList'); sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8; } return; }
+      var y = e.target.closest('[data-story]');
+      if (y) { stopSpeak(); planDay = Number(y.dataset.story.split('_')[1]); openStop = y.dataset.story; switchTab('plan'); $(openStop).scrollIntoView(); return; }
+      var p = e.target.closest('[data-stplay]'); if (p) { playStop(p.dataset.stplay); return; }
+      if (e.target.closest('[data-ststop]')) stopSpeak();
+    });
   }
 
   /* ══════════ 專題 ══════════ */
@@ -311,6 +361,9 @@
     INDEX.push({ type: 'spot', s: s, strong: norm(s.n + ' ' + (s.jp || '') + ' ' + (s.k || '')), mid: norm(s.h),
       weak: norm(s.s.map(function (g) { return g.join(' '); }).join(' ') + ' ' + (s.tip || []).join(' ') + ' ' + (s.w || '') + ' ' + (s.i || '')) });
   });
+  TRIP.forEach(function (t) { t.stops.forEach(function (st, i) {
+    INDEX.push({ type: 'story', st: st, d: t.d, i: i, strong: norm(st.n), mid: norm(st.h), weak: norm(st.p.join(' ')) });
+  }); });
   function search(q) {
     var tk = tokens(q); if (!tk.length) return [];
     var res = [];
@@ -334,6 +387,7 @@
     } else res.forEach(function (r, i) {
       var d = r.d, title, body, say, acts = '<button data-say-i="' + i + '">🔊 唸給我聽</button>';
       if (d.type === 'faq') { title = d.f.q; body = d.f.a; if (d.f.go && byId[d.f.go]) acts += '<button data-open="' + d.f.go + '">📍 ' + esc(byId[d.f.go].n) + '</button>'; }
+      else if (d.type === 'story') { title = d.st.h; body = (d.st.lv === '史實' ? '' : '（' + d.st.lv + '）') + d.st.p.slice(0, 2).join(' '); acts += '<button data-story="' + stopKey(d.d, d.i) + '">📅 Day ' + d.d + '・' + esc(d.st.n) + '</button>'; }
       else { title = d.s.n + '（' + dayLabel(d.s) + '）'; body = d.s.h + ' ' + d.s.s.slice(0, 2).map(function (g) { return g[1]; }).join(' ') + (d.s.i ? ' 營業資訊：' + d.s.i + '。' : '') + (d.s.w ? ' 注意：' + d.s.w : ''); acts += '<button data-open="' + d.s.id + '">📰 看完整爆料</button>'; if (d.s.c !== 'city') acts += '<a class="g" href="' + esc(gUrl(d.s.jp || d.s.n)) + '" target="_blank" rel="noopener">🔎 Google</a>'; }
       say = title + '。' + body;
       h += '<div class="ans"><span class="tag">' + (i === 0 ? '頭條線報' : '相關線報') + '</span><h3>' + esc(title) + '</h3><p class="seg" data-ans="' + esc(say) + '">' + esc(body) + '</p><div class="acts">' + acts + '</div></div>';
@@ -358,10 +412,14 @@
   }
 
   /* ══════════ 分頁、設定、其他 ══════════ */
+  var mapShown = false;
   function switchTab(name) {
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.id === 'tab-' + name); });
     document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
-    if (name === 'map' && map) setTimeout(function () { map.invalidateSize(); }, 50);
+    if (name === 'map' && map) setTimeout(function () {
+      map.invalidateSize();
+      if (!mapShown) { mapShown = true; if (follow && myPos) map.setView(myPos, 15); else applyFilter(filter, true); }
+    }, 50);
     if (name === 'plan') renderPlan();
     if (name === 'topic') renderTopics();
   }
@@ -524,7 +582,7 @@
     $('todoList').addEventListener('change', function (e) {
       var k = e.target.dataset.todo; if (!k) return;
       if (e.target.checked) todoDone[k] = 1; else delete todoDone[k];
-      store.set('todo', todoDone); e.target.closest('label').classList.toggle('done', e.target.checked);
+      store.set('todo2', todoDone); e.target.closest('label').classList.toggle('done', e.target.checked);
     });
 
     $('btnSettings').onclick = function () { syncSettings(); $('settings').hidden = false; };
@@ -534,14 +592,14 @@
     $('optWake').onchange = function () { prefs.wake = this.checked; savePrefs(); if (this.checked) wake(); else unwake(); };
     $('optSim').onchange = function () { prefs.sim = this.checked; savePrefs(); gps(this.checked ? '測試模式：點地圖任一處模擬位置' : '定位中…'); if (this.checked) { $('settings').hidden = true; switchTab('map'); } };
     $('btnResetHeard').onclick = function () { notified = {}; heard = {}; store.set('notified', notified); store.set('heard', heard); SPOTS.forEach(function (s) { refreshPin(s.id); }); this.textContent = '已重設 ✓'; };
-    $('btnTestVoice').onclick = function () { unlockAudio(); beep(); speakQueue([{ text: '獨家直擊！北海道最強導遊，語音測試成功。' }]); };
+    $('btnTestVoice').onclick = function () { unlockAudio(); beep(); speakQueue([{ text: '獨家直擊！北海道旅遊-聽J人的，語音測試成功。' }]); };
 
     $('btnStart').onclick = function () { unlockAudio(); $('intro').hidden = true; startGeo(); wake(); map.invalidateSize(); };
     $('btnBrowse').onclick = function () { unlockAudio(); $('intro').hidden = true; map.invalidateSize(); };
     window.addEventListener('pagehide', function () { if (hasTTS) speechSynthesis.cancel(); });
   }
 
-  initMap(); bind(); bindMapSearch(); renderAskChips(); renderTodo(); syncSettings();
+  initMap(); bind(); bindMapSearch(); bindPlan(); renderPlan(); renderAskChips(); renderTodo(); syncSettings();
   if (prefs.sim) gps('測試模式：點地圖任一處模擬位置');
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(function () {});

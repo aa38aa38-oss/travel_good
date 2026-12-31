@@ -1,7 +1,7 @@
 {
-  "name": "北海道最強導遊",
-  "short_name": "最強導遊",
-  "description": "走到哪爆料到哪：北海道行程的定位語音導覽",
+  "name": "北海道旅遊-聽J人的",
+  "short_name": "聽J人的",
+  "description": "照著行程表，一站一個八卦",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
