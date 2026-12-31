@@ -1,7 +1,7 @@
 /* 北海道旅遊-聽J人的 — 主程式（無任何付費 API） */
 (function () {
   'use strict';
-  var SPOTS = window.SPOTS || [], DAYS = window.DAYS || [], FAQ = window.FAQ || [], TODOS = window.TODOS || [];
+  var SPOTS = window.SPOTS || [], DAYS = window.DAYS || [], FAQ = window.FAQ || [];
   var $ = function (id) { return document.getElementById(id); };
   var byId = {}; SPOTS.forEach(function (s) { byId[s.id] = s; });
 
@@ -19,7 +19,6 @@
   var prefs = store.get('prefs', { alert: true, sound: true, wake: true, sim: false, rate: 1 });
   var notified = store.get('notified', {});   // 已跳過通知
   var heard = store.get('heard', {});         // 已聽過
-  var todoDone = store.get('todo2', {});
 
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function dist(a, b) {
@@ -267,15 +266,22 @@
     $('planDays').innerHTML = h;
     var on = $('planDays').querySelector('.on'); if (on) $('planDays').scrollLeft = on.offsetLeft - 60;
   }
+  function stopParts(st) {          // [小標, 朗讀前導, 內容, 樣式]
+    var a = st.p.map(function (p) { return ['', '', p, '']; });
+    if (st.more) a.push(['🎙 深入說明', '接下來，導遊深入說明。', st.more, '']);
+    if (st.look) a.push(['👀 導遊帶看', '現在請跟著導遊看現場。', st.look, ' look']);
+    if (st.tip) a.push(['💡 導遊提醒', '最後，導遊提醒。', st.tip, ' tip']);
+    return a;
+  }
   function stopHtml(st, d, i) {
     var k = stopKey(d, i), s = st.go && byId[st.go], open = openStop === k;
     var h = '<div class="stop' + (open ? ' open' : '') + (heard[k] ? ' heard' : '') + '" id="' + k + '"><button class="stop-h" data-stop="' + k + '" aria-expanded="' + open + '">' +
       '<span class="stop-t">' + esc(st.t) + '</span><span class="stop-x"><b>' + (s ? CAT[s.c] + ' ' : '🚃 ') + esc(st.n) + '</b>' + (st.r ? '<i class="route">' + esc(st.r) + '</i>' : '') +
       '<em>' + esc(st.h) + '</em></span><span class="caret">▾</span></button>';
     if (open) {
-      h += '<div class="stop-b"><span class="lv' + (st.lv === '史實' ? '' : ' q') + '">' + esc(st.lv) + '</span>' +
-        st.p.map(function (p) { return '<p class="seg">' + esc(p) + '</p>'; }).join('') +
-        '<div class="acts"><button class="primary" data-stplay="' + k + '">▶ 播放八卦</button><button data-ststop="1">■ 停止</button>' +
+      h += '<div class="stop-b"><span class="lv' + (st.lv === '史實' ? '' : ' q') + '">' + esc(st.lv) + '</span><button class="primary play" data-stplay="' + k + '">▶ 聽導遊說</button>' +
+        stopParts(st).map(function (x) { return '<div class="seg' + x[3] + '">' + (x[0] ? '<b class="part">' + x[0] + '</b>' : '') + '<p>' + esc(x[2]) + '</p></div>'; }).join('') +
+        '<div class="acts"><button data-ststop="1">■ 停止</button>' +
         (s && s.c !== 'city' ? '<button data-open="' + s.id + '">👀 現場看什麼</button><a class="g go" href="' + esc(navUrl(s)) + '" target="_blank" rel="noopener">🧭 導航</a>' : s ? '<button data-open="' + s.id + '">📰 相關專題</button>' : '') + '</div></div>';
     }
     return h + '</div>';
@@ -313,7 +319,7 @@
   function playStop(k) {
     var a = k.split('_'), st = TRIP.filter(function (x) { return x.d === Number(a[1]); })[0].stops[Number(a[2])], el = $(k), segs = el.querySelectorAll('.seg');
     var items = [{ text: (st.lv === '史實' ? '' : '這一則，' + st.lv + '。') + st.h, el: null }];
-    st.p.forEach(function (p, i) { items.push({ text: p, el: segs[i] }); });
+    stopParts(st).forEach(function (x, i) { items.push({ text: x[1] + x[2], el: segs[i] }); });
     speakQueue(items, function () { heard[k] = 1; store.set('heard', heard); el.classList.add('heard'); });
   }
   function bindPlan() {
@@ -362,7 +368,7 @@
       weak: norm(s.s.map(function (g) { return g.join(' '); }).join(' ') + ' ' + (s.tip || []).join(' ') + ' ' + (s.w || '') + ' ' + (s.i || '')) });
   });
   TRIP.forEach(function (t) { t.stops.forEach(function (st, i) {
-    INDEX.push({ type: 'story', st: st, d: t.d, i: i, strong: norm(st.n), mid: norm(st.h), weak: norm(st.p.join(' ')) });
+    INDEX.push({ type: 'story', st: st, d: t.d, i: i, strong: norm(st.n), mid: norm(st.h), weak: norm(st.p.concat(st.more || '', st.look || '', st.tip || '').join(' ')) });
   }); });
   function search(q) {
     var tk = tokens(q); if (!tk.length) return [];
@@ -397,18 +403,6 @@
   function renderAskChips() {
     var hot = ['登別怎麼去', '哪些要訂位', '哪天休館', '螃蟹哪裡吃', '湯咖哩', '夜景比較', '滑雪集合', '伴手禮', '霜淇淋路線', '有多冷', '緊急電話', '黃金神威', '地址怎麼看', '便利商店', '溫泉泉質', '愛努', '大谷翔平', '小樽為什麼沒落', '定山溪怎麼去', '一月有什麼祭典'];
     $('askChips').innerHTML = hot.map(function (t) { return '<button class="chip" data-q="' + t + '">' + t + '</button>'; }).join('');
-  }
-
-  /* ══════════ 待辦 ══════════ */
-  function renderTodo() {
-    var h = '';
-    TODOS.forEach(function (g, gi) {
-      h += '<div class="todo-g"><h3>' + esc(g.g) + '</h3>' + g.items.map(function (t, i) {
-        var k = gi + '_' + i, on = !!todoDone[k];
-        return '<label class="' + (on ? 'done' : '') + '"><input type="checkbox" data-todo="' + k + '"' + (on ? ' checked' : '') + '><span>' + esc(t) + '</span></label>';
-      }).join('') + '</div>';
-    });
-    $('todoList').innerHTML = h;
   }
 
   /* ══════════ 分頁、設定、其他 ══════════ */
@@ -579,11 +573,6 @@
       window.open(gUrl(q + ' 北海道'), '_blank', 'noopener');
     };
 
-    $('todoList').addEventListener('change', function (e) {
-      var k = e.target.dataset.todo; if (!k) return;
-      if (e.target.checked) todoDone[k] = 1; else delete todoDone[k];
-      store.set('todo2', todoDone); e.target.closest('label').classList.toggle('done', e.target.checked);
-    });
 
     $('btnSettings').onclick = function () { syncSettings(); $('settings').hidden = false; };
     $('settingsClose').onclick = function () { $('settings').hidden = true; };
@@ -599,7 +588,7 @@
     window.addEventListener('pagehide', function () { if (hasTTS) speechSynthesis.cancel(); });
   }
 
-  initMap(); bind(); bindMapSearch(); bindPlan(); renderPlan(); renderAskChips(); renderTodo(); syncSettings();
+  initMap(); bind(); bindMapSearch(); bindPlan(); renderPlan(); renderAskChips(); syncSettings();
   if (prefs.sim) gps('測試模式：點地圖任一處模擬位置');
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
